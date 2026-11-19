@@ -235,26 +235,45 @@ def build_cost(path: Path) -> None:
     add_table(calc, "CostCalculationTable", "A1:K101"); calc.protection.sheet = True
     summary.append(["구분", "금액(원)", "계산 근거", "상태"])
     summary_rows = [("직접공사비", '=IF(COUNTIF(계산!A2:A101,"<>")=0,"",IF(COUNTIFS(계산!A2:A101,"<>",계산!K2:K101,"<>대조")>0,"",SUM(계산!I2:I101)))', "모든 활성 내역 단가 대조 후 합계"),
-                    ("간접비 합계", '=IF(COUNTIF(내역!A2:A101,"<>")=0,"",IF(COUNTIFS(내역!A2:A101,"<>",내역!I2:I101,"<>대조")>0,"",SUM(내역!F2:F101)))', "모든 활성 제비율 대조 후 합계"),
+                    ("간접비 합계", '=IF(COUNTIF(내역!A2:A101,"<>")=0,"",IF(COUNTIFS(내역!A2:A101,"<>",내역!X2:X101,"<>대조")>0,"",SUM(내역!U2:U101)))', "모든 활성 제비율 대조 후 합계"),
                     ("공사원가", '=IF(OR(B2="",B3=""),"",B2+B3)', "직접공사비 + 간접비")]
     for r, row in enumerate(summary_rows, 2):
         summary.cell(r, 1, row[0]); summary.cell(r, 2, row[1]); summary.cell(r, 3, row[2]); summary.cell(r, 4, f'=IF(B{r}="","확인 필요","집계")')
     style_sheet(summary, {1: 22, 2: 20, 3: 36, 4: 16}); add_table(summary, "CostSummaryTable", "A1:D4"); summary.protection.sheet = True
-    detail.append(["항목코드", "직접공사비", "제비율 코드", "적용률", "산식", "간접비", "출처 URL", "기준일", "상태"])
+    detail.append(["비목코드", "제비율 코드", "산정기초 코드", "직접노무비 기초액", "직접노무비 출처", "재료비+노무비 기초액", "재료비+노무비 출처", "재료비+노무비+경비 기초액", "재료비+노무비+경비 출처", "노무비+경비+일반관리비 기초액", "노무비+경비+일반관리비 출처", "기준일 이벤트", "기준일", "공종", "금액기준 종류", "금액기준 값", "공사기간(일)", "적용 승인(TRUE/FALSE)", "적용률", "산정기초금액", "간접비", "공식 출처 URL", "source_sha256", "상태"])
     for r in range(2, 102):
-        detail.cell(r, 1, f"=계산!A{r}"); detail.cell(r, 2, f"=계산!I{r}"); detail.cell(r, 3, "")
-        detail.cell(r, 4, f'=IF(C{r}="","",IF(COUNTIF(제비율!A$2:A$101,C{r})<>1,"",IF(COUNTIFS(제비율!A$2:A$101,C{r},제비율!C$2:C$101,"<>")=0,"",IF(NOT(ISNUMBER(IFERROR(VLOOKUP(C{r},제비율!A$2:F$101,3,FALSE),""))),"",VLOOKUP(C{r},제비율!A$2:F$101,3,FALSE)))))')
-        detail.cell(r, 5, f'=IF(C{r}="","",IFERROR(VLOOKUP(C{r},제비율!A$2:F$101,2,FALSE),""))')
-        detail.cell(r, 6, f'=IF(OR(B{r}="",D{r}=""),"",B{r}*D{r})')
-        detail.cell(r, 7, f'=IF(C{r}="","",IFERROR(VLOOKUP(C{r},제비율!A$2:F$101,4,FALSE),""))')
-        detail.cell(r, 8, f'=IF(C{r}="","",IFERROR(VLOOKUP(C{r},제비율!A$2:F$101,5,FALSE),""))')
-        detail.cell(r, 9, f'=IF(A{r}="","",IF(C{r}="","제비율 코드 필요",IF(COUNTIF(제비율!A$2:A$101,C{r})=0,"제비율 미등록",IF(COUNTIF(제비율!A$2:A$101,C{r})>1,"제비율 중복",IF(COUNTIFS(제비율!A$2:A$101,C{r},제비율!C$2:C$101,"<>")=0,"제비율 공란",IF(NOT(ISNUMBER(IFERROR(VLOOKUP(C{r},제비율!A$2:F$101,3,FALSE),""))),"제비율 숫자 아님",IF(D{r}="","제비율 확인 필요","대조")))))))')
-    style_sheet(detail, {1: 16, 2: 18, 3: 18, 4: 14, 5: 26, 6: 18, 7: 48, 8: 14, 9: 18})
-    add_table(detail, "OverheadDetailTable", "A1:I101"); protect_with_inputs_unlocked(detail, [3], 2, 101)
-    rates.append(["제비율 코드", "산식 설명", "적용률(소수)", "공식 출처 URL", "기준일", "공고/문서번호", "발행기관", "비고"])
-    for _ in range(2, 102): rates.append([""] * 8)
-    style_sheet(rates, {1: 18, 2: 34, 3: 16, 4: 48, 5: 14, 6: 22, 7: 20, 8: 24})
-    add_table(rates, "OverheadRateTable", "A1:H101"); protect_with_inputs_unlocked(rates, list(range(1, 9)), 2, 101)
+        detail.cell(r, 1, "")
+        rate = lambda col: f'IFERROR(VLOOKUP(B{r},제비율!A$2:O$101,{col},FALSE),"")'
+        detail.cell(r, 19, f'=IF(B{r}="","",IF(COUNTIF(제비율!A$2:A$101,B{r})<>1,"",IF(COUNTIFS(제비율!A$2:A$101,B{r},제비율!C$2:C$101,"<>")<>1,"",IF(NOT(ISNUMBER({rate(3)})),"",{rate(3)}))))')
+        detail.cell(r, 20, f'=IF(C{r}="직접노무비",IF(ISNUMBER(D{r}),D{r},""),IF(C{r}="재료비+노무비",IF(ISNUMBER(F{r}),F{r},""),IF(C{r}="재료비+노무비+경비",IF(ISNUMBER(H{r}),H{r},""),IF(C{r}="노무비+경비+일반관리비",IF(ISNUMBER(J{r}),J{r},""),""))))')
+        detail.cell(r, 21, f'=IF(X{r}="대조",T{r}*S{r},"")')
+        detail.cell(r, 22, f'=IF(B{r}="","",{rate(4)})')
+        detail.cell(r, 23, f'=IF(B{r}="","",{rate(5)})')
+        checks = [
+            (f'B{r}=""', '제비율 코드 필요'), (f'COUNTIF(제비율!A$2:A$101,B{r})=0', '제비율 미등록'),
+            (f'COUNTIF(제비율!A$2:A$101,B{r})>1', '제비율 중복'), (f'NOT(ISNUMBER(S{r}))', '제비율 숫자 아님'),
+            (f'NOT(OR(C{r}="직접노무비",C{r}="재료비+노무비",C{r}="재료비+노무비+경비",C{r}="노무비+경비+일반관리비"))', '산정기초 미지원'),
+            (f'COUNTIFS(제비율!A$2:A$101,B{r},제비율!B$2:B$101,"<>")<>1', '산정기초 원문 누락'),
+            (f'{rate(2)}<>C{r}', '산정기초 다름'), (f'T{r}=""', '산정기초 금액 필요'),
+            (f'IF(C{r}="직접노무비",E{r}="",IF(C{r}="재료비+노무비",G{r}="",IF(C{r}="재료비+노무비+경비",I{r}="",K{r}="")))', '산정기초 출처 필요'),
+            (f'OR(COUNTIFS(제비율!A$2:A$101,B{r},제비율!D$2:D$101,"<>")<>1,COUNTIFS(제비율!A$2:A$101,B{r},제비율!E$2:E$101,"<>")<>1,COUNTIFS(제비율!A$2:A$101,B{r},제비율!N$2:N$101,"<>")<>1,COUNTIFS(제비율!A$2:A$101,B{r},제비율!O$2:O$101,"<>")<>1)', '제비율 출처 누락'),
+            (f'OR(L{r}="",NOT(ISNUMBER(M{r})),N{r}="")', '적용조건 입력 누락'),
+            (f'OR(COUNTIFS(제비율!A$2:A$101,B{r},제비율!F$2:F$101,"<>")<>1,COUNTIFS(제비율!A$2:A$101,B{r},제비율!G$2:G$101,"<>")<>1,COUNTIFS(제비율!A$2:A$101,B{r},제비율!H$2:H$101,"<>")<>1,COUNTIFS(제비율!A$2:A$101,B{r},제비율!I$2:I$101,"<>")<>1,NOT(ISNUMBER({rate(7)})))', '적용조건 원문 누락'),
+            (f'OR(L{r}<>{rate(6)},M{r}<{rate(7)},N{r}<>{rate(8)})', '기준일/공종 조건 다름'),
+            (f'IF({rate(9)}="해당없음",OR(O{r}<>"해당없음",P{r}<>""),OR(O{r}<>{rate(9)},NOT(ISNUMBER(P{r})),COUNTIFS(제비율!A$2:A$101,B{r},제비율!J$2:J$101,"<>")<>1,NOT(ISNUMBER({rate(10)})),P{r}<{rate(10)},IF({rate(11)}="상한없음",FALSE,OR(COUNTIFS(제비율!A$2:A$101,B{r},제비율!K$2:K$101,"<>")<>1,NOT(ISNUMBER({rate(11)})),{rate(10)}>={rate(11)},P{r}>={rate(11)}))))', '금액 조건 다름/누락'),
+            (f'IF(AND({rate(12)}="해당없음",{rate(13)}="해당없음"),Q{r}<>"",OR(COUNTIFS(제비율!A$2:A$101,B{r},제비율!L$2:L$101,"<>")<>1,COUNTIFS(제비율!A$2:A$101,B{r},제비율!M$2:M$101,"<>")<>1,NOT(ISNUMBER(Q{r})),NOT(ISNUMBER({rate(12)})),NOT(ISNUMBER({rate(13)})),{rate(12)}>{rate(13)},Q{r}<{rate(12)},Q{r}>{rate(13)}))', '기간 조건 다름/누락'),
+            (f'R{r}<>TRUE', '적용 승인 미확인'),
+        ]
+        status = '"대조"'
+        for condition, message in reversed(checks):
+            status = f'IF({condition},"{message}",{status})'
+        detail.cell(r, 24, f'=IF(A{r}="","",{status})')
+    style_sheet(detail, {1: 16, 2: 18, 3: 28, 4: 18, 5: 30, 6: 22, 7: 30, 8: 25, 9: 30, 10: 30, 11: 30, 12: 18, 13: 14, 14: 18, 15: 18, 16: 18, 17: 18, 18: 22, 19: 14, 20: 18, 21: 18, 22: 48, 23: 68, 24: 24})
+    add_table(detail, "OverheadDetailTable", "A1:X101"); protect_with_inputs_unlocked(detail, list(range(1, 19)), 2, 101)
+    rates.append(["제비율 코드", "산정기초 코드", "적용률(소수)", "공식 출처 URL", "source_sha256", "기준일 이벤트", "적용일", "공종", "금액기준 종류", "금액 하한(포함)", "금액 상한(미포함)", "기간 하한(포함,일)", "기간 상한(포함,일)", "발행기관", "공고/문서번호"])
+    for _ in range(2, 102): rates.append([""] * 15)
+    style_sheet(rates, {1: 18, 2: 28, 3: 16, 4: 48, 5: 68, 6: 18, 7: 14, 8: 18, 9: 18, 10: 20, 11: 20, 12: 20, 13: 20, 14: 20, 15: 24})
+    add_table(rates, "OverheadRateTable", "A1:O101"); protect_with_inputs_unlocked(rates, list(range(1, 16)), 2, 101)
     price.append(["단가코드", "구분", "품명", "규격", "단위", "단가(원/단위)", "통화", "공식 출처 URL", "source_sha256", "기준일", "버전", "검색일", "검증 여부(TRUE/FALSE)", "발행기관", "공고/문서번호", "비고"])
     for _ in range(2, 502): price.append([""] * 16)
     style_sheet(price, {1: 18, 2: 16, 3: 24, 4: 22, 5: 10, 6: 18, 7: 10, 8: 46, 9: 68, 10: 14, 11: 15, 12: 14, 13: 18, 14: 20, 15: 22, 16: 30})
@@ -262,7 +281,10 @@ def build_cost(path: Path) -> None:
     limits.append(["항목", "내용"])
     limits.append(["단가 조인", "코드 1건, 숫자 단가, 검증 여부 TRUE, 수량·단가 단위 일치가 모두 충족되어야 한다."])
     limits.append(["검증 여부", "TRUE/FALSE는 입력 메타데이터이며 출처의 진위·최신성을 자체 인증하지 않는다."])
-    limits.append(["제비율", "B×적용률은 일반 구조만 제공한다. 공식 산식·적용대상·구간은 원문을 확인하여 사용자가 확정해야 한다."])
+    limits.append(["제비율", "사용자가 원문에서 확정한 네 산정기초 금액 중 코드와 일치하는 금액만 적용률과 곱한다. 기초 구성은 템플릿이 추론하거나 합산하지 않는다."])
+    limits.append(["적용조건", "기준일 이벤트·적용일·공종·금액 구간·기간·승인 입력이 모두 맞을 때만 계산한다. 금액 상한은 미포함이며 무한 상한은 숫자 대신 '상한없음'으로 명시한다. 기간 상한은 포함이다."])
+    limits.append(["승인 의미", "적용 승인 TRUE는 로컬 검토 메타데이터이며 공식 원문의 진위·현행성을 인증하지 않는다."])
+    limits.append(["재계산 한계", "수식 구조를 정적으로 검증했으며 실제 Excel 재계산은 확인하지 않았다."])
     limits.append(["시트 보호", "잠금은 실수 편집 방지용이며 암호화나 보안 통제가 아니다."])
     style_sheet(limits, {1: 20, 2: 100}); limits.protection.sheet = True
     wb.save(path)

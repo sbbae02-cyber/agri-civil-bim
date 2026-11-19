@@ -6,8 +6,9 @@ import unittest
 from pathlib import Path
 
 from openpyxl import load_workbook
+from openpyxl.formula import Tokenizer
 
-from scripts.build_qto_templates import build_quantity, formula_metrics
+from scripts.build_qto_templates import build_cost, build_quantity, formula_metrics
 from scripts.qto_integration import run, strict_price_lookup
 from scripts.safe_compare import run as safe_compare
 
@@ -33,7 +34,7 @@ class QTOIntegrationTests(unittest.TestCase):
             workbook.close()
             cost = load_workbook(output / "공사원가계산서_템플릿.xlsx", data_only=False)
             cost_summary_formula = cost["집계"]["B2"].value
-            overhead_formula = cost["내역"]["D2"].value
+            overhead_formula = cost["내역"]["S2"].value
             cost_sheets = set(cost.sheetnames)
             cost.close()
             detail_template_exists = (output / "내역서_템플릿.xlsx").is_file()
@@ -62,6 +63,71 @@ class QTOIntegrationTests(unittest.TestCase):
         self.assertIn("<>대조", cost_summary_formula)
         self.assertIn("ISNUMBER", overhead_formula)
         self.assertTrue(detail_template_exists)
+
+    def test_cost_overhead_uses_explicit_basis_conditions_and_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "cost.xlsx"
+            build_cost(target)
+            workbook = load_workbook(target, data_only=False)
+            detail = workbook["내역"]
+            rates = workbook["제비율"]
+            bases = ("직접노무비", "재료비+노무비", "재료비+노무비+경비", "노무비+경비+일반관리비")
+            for row, basis in enumerate(bases, 2):
+                detail.cell(row, 1, f"SYN-{row}")
+                detail.cell(row, 2, f"RATE-{row}")
+                detail.cell(row, 3, basis)
+                # Zero is an explicit numeric basis; None remains missing.
+                detail.cell(row, 2 * row, 0)
+                detail.cell(row, 2 * row + 1, "synthetic-source")
+            detail.cell(6, 1, "UNSUPPORTED")
+            detail.cell(6, 3, "직접공사비")
+            detail.cell(7, 1, "BOUNDARY")
+            detail.cell(7, 16, 100)
+            detail.cell(8, 1, "MISMATCH")
+            detail.cell(8, 14, "다른공종")
+            detail.cell(9, 1, "MISSING")
+            workbook.save(target)
+            basis_formula = detail["T2"].value
+            amount_formula = detail["U2"].value
+            status_formula = detail["X2"].value
+            summary_formula = workbook["집계"]["B3"].value
+            self.assertEqual(0, detail["D2"].value)
+            self.assertIsNone(detail["F2"].value)
+            self.assertTrue(all(basis in basis_formula for basis in bases))
+            self.assertEqual('=IF(X2="대조",T2*S2,"")', amount_formula)
+            for token in ("제비율 중복", "산정기초 미지원", "산정기초 출처 필요", "제비율 출처 누락",
+                          "기준일/공종 조건 다름", "금액 조건 다름/누락", "기간 조건 다름/누락",
+                          "P2>=", "Q2>", "R2<>TRUE"):
+                self.assertIn(token, status_formula)
+            self.assertIn("X2:X101", summary_formula)
+            self.assertIn("SUM(내역!U2:U101)", summary_formula)
+            self.assertFalse(detail["A2"].protection.locked)
+            self.assertTrue(detail["S2"].protection.locked)
+            self.assertTrue(detail["X2"].protection.locked)
+            self.assertEqual("source_sha256", rates["E1"].value)
+            workbook.close()
+
+    def test_blank_rate_cells_are_checked_at_the_source_row_before_lookup(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "cost.xlsx"
+            build_cost(target)
+            workbook = load_workbook(target, data_only=False)
+            rates = workbook["제비율"]
+            rates["A2"] = "BLANK-RATE"
+            rates["C2"] = None
+            rates["A3"] = "ZERO-RATE"
+            rates["C3"] = 0
+            rate_formula = workbook["내역"]["S2"].value
+            status_formula = workbook["내역"]["X2"].value
+            rate_ranges = {token.value for token in Tokenizer(rate_formula).items if token.subtype == "RANGE"}
+            status_ranges = {token.value for token in Tokenizer(status_formula).items if token.subtype == "RANGE"}
+            self.assertIsNone(rates["C2"].value)
+            self.assertEqual(0, rates["C3"].value)
+            self.assertIn("제비율!C$2:C$101", rate_ranges)
+            for column in "BDEFGHIJKLMNO":
+                self.assertIn(f"제비율!{column}$2:{column}$101", status_ranges)
+            self.assertIn('="상한없음"', status_formula)
+            workbook.close()
 
     def test_existing_output_directory_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
