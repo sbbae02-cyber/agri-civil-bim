@@ -7,6 +7,9 @@ WORKSPACE_ROOT=ROOT.parents[1]
 def cli(args,timeout=120):
     p=subprocess.run(['cmd','/c','npx','-y','kordoc',*map(str,args)],capture_output=True,encoding='utf8',errors='replace',timeout=timeout,cwd=ROOT)
     return {'command':['kordoc',*map(str,args)],'exit_code':p.returncode,'stdout':p.stdout,'stderr':p.stderr}
+def generate_args(markdown,output):
+    """Keep source table-row order instead of moving total rows to the top."""
+    return ['generate',markdown,'--preset','보고서','--total-row','keep','-o',output]
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest',type=Path,default=WORKSPACE_ROOT/'manifest.json')
@@ -21,7 +24,7 @@ def main(argv=None):
     results={'version':cli(['--version'])}
     md=out/'sample.md'; md.write_text('# 로컬 변환 시험\n\n공개 도구의 문서 변환 기능을 확인하는 가상 문서입니다.\n\n| 항목 | 상태 |\n|---|---|\n| 외부 전송 | 없음 |\n',encoding='utf8')
     hwpx=out/'sample.hwpx'
-    results['generate']=cli(['generate',md,'--preset','보고서','-o',hwpx])
+    results['generate']=cli(generate_args(md,hwpx))
     if hwpx.exists():
         results['lint']=cli(['lint',hwpx,'--json'])
         results['roundtrip']=cli([hwpx,'-o',out/'sample_roundtrip.md'])

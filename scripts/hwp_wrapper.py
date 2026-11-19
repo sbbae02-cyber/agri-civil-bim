@@ -17,7 +17,7 @@ def run_kordoc(npx: str, markdown: Path, output: Path, log: Path, preset: str) -
     if not markdown.exists():
         raise FileNotFoundError(markdown)
     commands = [
-        [npx, "-y", "kordoc", "generate", str(markdown), "--preset", preset, "--output", str(output)],
+        [npx, "-y", "kordoc", "generate", str(markdown), "--preset", preset, "--total-row", "keep", "--output", str(output)],
         [npx, "-y", "kordoc", "lint", str(output)],
     ]
     records = []

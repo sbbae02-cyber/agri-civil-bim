@@ -194,6 +194,10 @@ python -X utf8 -m scripts.ifc_mobile_split split --input <로컬_IFC> --output <
 
 `--space-id`와 `--element-id`는 필요한 GUID마다 반복한다. 출력은 사용자가 정한 십진 byte 기준 `50,000,000 bytes` 이하여야 하며, 보존할 수 없는 관계가 있으면 분할을 중단한다. 실제 대형 IFC의 성능·호환성과 모바일 뷰어에서의 열림·표시 결과는 U(미확인)다.
 
+### 13. kordoc HWPX 표 행 순서 보존
+
+`scripts.hwp_wrapper`와 `scripts.kordoc_probe`의 생성 명령은 `--total-row keep`을 사용해 원고의 합계 행이 표 위로 재배치되는 것을 막는다. `hwp_wrapper`는 생성 뒤 같은 HWPX에 lint를 실행한다. T33 합성 검증에서 그림 alt는 역변환 결과에 보존되지 않았고, 한글 GUI 표시·편집 결과는 `U`다.
+
 ## 이용 조건
 
 권리와 배포 조건이 확인되지 않아 이 초안은 오픈소스 라이선스를 부여하지 않는다. 재사용·배포·수정 권한은 별도 확인이 필요하다.
