@@ -36,5 +36,9 @@ workspaces/
 **/*.dwg
 **/*.dxf
 **/*.env
+*.pem
+id_rsa
+data/downloaded/
+data/cache/
 **/*secret*
 **/*credential*
