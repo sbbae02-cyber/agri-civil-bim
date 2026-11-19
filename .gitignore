@@ -1,0 +1,40 @@
+# Initial publication is an allowlist: public code, tests, and two synthetic plans only.
+*
+
+!.gitignore
+!README.md
+!requirements.txt
+
+!scripts/
+!scripts/*.py
+# Excluded until the original Excel formula fix is applied and independently verified.
+scripts/build_templates.py
+
+!tests/
+!tests/*.py
+
+!examples/
+!examples/build-plan.json
+
+# Defense in depth for material that must never enter the initial publication.
+data/
+templates/
+_work/
+workspaces/
+**/logs/
+**/cache/
+**/*.xlsx
+**/*.xlsm
+**/*.xlsb
+**/*.pdf
+**/*.hwp
+**/*.hwpx
+**/*.ifc
+**/*.las
+**/*.laz
+**/*.e57
+**/*.dwg
+**/*.dxf
+**/*.env
+**/*secret*
+**/*credential*

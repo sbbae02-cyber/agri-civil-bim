@@ -1,0 +1,48 @@
+"""Local CLI/MCP smoke tests using only synthetic/public documents."""
+import json, subprocess, threading, queue, time
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+OUT=ROOT/'_work/T01/kordoc'; OUT.mkdir(parents=True,exist_ok=True)
+def cli(args,timeout=120):
+    p=subprocess.run(['cmd','/c','npx','-y','kordoc',*map(str,args)],capture_output=True,encoding='utf8',errors='replace',timeout=timeout,cwd=ROOT)
+    return {'command':['kordoc',*map(str,args)],'exit_code':p.returncode,'stdout':p.stdout,'stderr':p.stderr}
+def main():
+    results={'version':cli(['--version'])}
+    md=OUT/'sample.md'; md.write_text('# 로컬 변환 시험\n\n공개 도구의 문서 변환 기능을 확인하는 가상 문서입니다.\n\n| 항목 | 상태 |\n|---|---|\n| 외부 전송 | 없음 |\n',encoding='utf8')
+    hwpx=OUT/'sample.hwpx'
+    results['generate']=cli(['generate',md,'--preset','보고서','-o',hwpx])
+    if hwpx.exists():
+        results['lint']=cli(['lint',hwpx,'--json'])
+        results['roundtrip']=cli([hwpx,'-o',OUT/'sample_roundtrip.md'])
+        results['chunks']=cli([hwpx,'--format','chunks','-o',OUT/'sample_chunks.json'])
+    m=json.loads((ROOT/'manifest.json').read_text(encoding='utf8'))
+    src=next(f for f in m['files'] if f['code']=='KDS 67 45 20' and f['role']=='전문')
+    results['public_hwp']=cli([ROOT/src['path'],'-o',OUT/'KDS_67_45_20.md'])
+    results['public_chunks']=cli([ROOT/src['path'],'--format','chunks','-o',OUT/'KDS_67_45_20.chunks.json'])
+    proc=subprocess.Popen(['cmd','/c','npx','-y','kordoc','mcp'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf8',errors='replace',cwd=ROOT)
+    q=queue.Queue()
+    threading.Thread(target=lambda:[q.put(line) for line in proc.stdout],daemon=True).start()
+    def send(obj): proc.stdin.write(json.dumps(obj)+'\n');proc.stdin.flush()
+    def receive(wanted):
+        until=time.monotonic()+45
+        while time.monotonic()<until:
+            line=q.get(timeout=max(0.01,until-time.monotonic()))
+            try: msg=json.loads(line)
+            except ValueError: continue
+            if msg.get('id')==wanted:return msg
+        raise TimeoutError('MCP response timeout')
+    try:
+        send({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2024-11-05','capabilities':{},'clientInfo':{'name':'local-probe','version':'1'}}})
+        results['mcp_initialize']=receive(1)
+        send({'jsonrpc':'2.0','method':'notifications/initialized'})
+        send({'jsonrpc':'2.0','id':2,'method':'tools/list','params':{}})
+        response=receive(2); results['mcp_tools']=response
+        results['mcp_tool_count']=len(response.get('result',{}).get('tools',[]))
+    except Exception as e:results['mcp_error']=f'{type(e).__name__}: {e}'
+    finally:
+        proc.stdin.close()
+        try:proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:proc.terminate()
+    (OUT/'results.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf8')
+    print(json.dumps({k:v.get('exit_code') if isinstance(v,dict) and 'exit_code' in v else v for k,v in results.items() if not k.startswith('mcp_') or k in ['mcp_tool_count','mcp_error']},ensure_ascii=False))
+if __name__=='__main__':main()

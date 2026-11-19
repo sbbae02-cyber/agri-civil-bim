@@ -1,0 +1,11 @@
+{
+  "task": "Build and validate public agricultural BIM toolkit",
+  "data_classification": "code",
+  "steps": ["harness", "check cached sources", "search existing skills", "implement", "test", "verify", "commit"],
+  "estimated_tokens": 30000,
+  "delegation_reason": "Estimate is planning judgment. Existing independent source/tool research continues; no new small-task delegation. User 51000-token threshold is not a measured platform fact.",
+  "source_policy_ack": true,
+  "external_upload": false,
+  "consecutive_failures": 0,
+  "reads": []
+}

@@ -1,0 +1,8 @@
+PyMuPDF
+pdfplumber
+ezdxf
+openpyxl
+pandas
+geopandas
+ifcopenshell==0.8.5
+requests
