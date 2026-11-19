@@ -144,6 +144,37 @@ python -X utf8 scripts/maintenance_ifc.py --synthetic-input <존재하지_않는
 
 현재 시험은 합성 계약과 mocked HTTP 응답만 사용했고 실제 인증 API를 호출하지 않았다. 따라서 `api_success_verified=false`, `api_result_status=unverified_raw_response`가 정상 경계이며 실제 서비스 성공 여부는 U(미확인)다. 공식 원문 계약 파일, API 키, 응답 cache는 저장소에 넣지 않는다.
 
+### 10. 공개 가격 source-detail 후보·승인 투영
+
+먼저 공개 CSV를 4절 명령으로 `source-detail.csv`에 내보낸다. 후보 투영은 적용판 식별자를 담당자가 명시하되 적용일을 넣지 않는다.
+
+```json
+{
+  "mode": "candidate",
+  "expected_source_detail_sha256": "<source-detail_SHA256_64자리>",
+  "selected_edition_id": "<담당자가_선택한_적용판_식별자>"
+}
+```
+
+```text
+python -X utf8 scripts/project_price_master.py --source-detail <source-detail_CSV> --approval <승인_JSON> --output-dir <존재하지_않는_출력_폴더>
+```
+
+후보 출력은 `effective_date`와 `currency`가 공란이고 `verified=false`라서 workbook 계산 입력으로 소비할 수 없다. 공표일자·파일명·검색일을 적용일로 자동 변환하지 않는다.
+
+승인 투영에는 아래 메타데이터가 모두 필요하다.
+
+- `mode`: `approved`
+- `expected_source_detail_sha256`: source-detail snapshot SHA-256
+- `selected_edition_id`: 담당자가 명시한 적용판 식별자
+- `effective_date`: 별도로 확인한 `YYYY-MM-DD` 적용일
+- `approved_source_rows`: 명시적으로 선택한 원문 행 번호 목록
+- `approved_by`, timezone을 포함한 `approved_at`
+- `currency`: `KRW`
+- `confirmation_token`: `APPROVE_SELECTED_PRICE_ROWS`
+
+승인 출력의 `verified=true`는 이 로컬 계산 투입을 사람이 승인했다는 메타데이터다. 공식 원문의 진위·현행성·계약 적용 가능성을 인증하지 않는다. 투영기는 규격·적용조건·구성비와 원문 provenance를 `source-detail-sidecar.csv`에 보존하고, 승인 JSON bytes 사본을 `approval-snapshot.json`에 해시로 연결한다. 이 승인 snapshot과 실제 source-detail·후보·master는 로컬 검토자료이며 저장소에 게시하지 않는다.
+
 ## 이용 조건
 
 권리와 배포 조건이 확인되지 않아 이 초안은 오픈소스 라이선스를 부여하지 않는다. 재사용·배포·수정 권한은 별도 확인이 필요하다.
