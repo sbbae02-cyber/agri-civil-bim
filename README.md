@@ -66,9 +66,10 @@ python -X utf8 scripts/qto_integration.py --output-dir <새_비어있는_출력_
 
 ```text
 python -X utf8 scripts/search_standard_clauses.py --input <후보_메타데이터_JSON> --query "<검색어>" --mode candidate --output <새_결과_JSON>
+python -X utf8 scripts/search_standard_clauses.py --input <clauses.sqlite> --input-format sqlite --query "<검색어>" --code "<기준코드>" --mode candidate --limit 100 --output <새_결과_JSON>
 ```
 
-`candidate`는 후보를 찾는 기능이다. `certified-current` 모드는 입력 메타데이터의 명시 주장만 엄격히 거르며, KCSC PDF·법제처 고시의 원문 인증이나 현행성 판단을 대신하지 않는다. 기준 수치·조항은 원문과 판본을 사람이 대조한 뒤 사용한다.
+`--input-format` 기본값은 `json`이다. SQLite 입력은 `candidates` 실테이블을 읽기 전용으로 검색하며, `match_count`는 전체 일치 수, `returned_count`는 `--limit` 이내 반환 수다. SQLite에 현행성·검증·폐지·출처·추적 메타데이터가 없으면 `certified-current` 결과는 0건이다. `candidate`는 보유 검색 후보를 찾는 기능이다. `certified-current` 모드는 입력 메타데이터의 명시 주장만 엄격히 거르며, KCSC PDF·법제처 고시의 원문 인증이나 현행성 판단을 대신하지 않는다. 기준 수치·조항은 원문과 판본을 사람이 대조한 뒤 사용한다.
 
 ### 3. 명시값 비교에서 검토 초안까지
 
