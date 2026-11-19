@@ -105,6 +105,31 @@ python -X utf8 scripts/data_go_market_price_adapter.py <공식_CSV_사본> --mod
 
 실제 수량·단가·설계 기준은 승인된 원문과 기관 절차에서 별도로 확인해야 한다. 입력값과 출처가 없는 경우에는 계산·판정을 확정하지 않는 방식으로 사용한다.
 
+### 5. 명시 열 매핑 XLSX를 신규 CSV로 내보내기
+
+```text
+python -X utf8 scripts/bid_xlsx.py <로컬_XLSX> --sheet <시트명> --header-row <헤더행> --columns '{"item_code":"품목코드"}' --output <존재하지_않는_CSV>
+```
+
+입력 바이트 한 snapshot에서 행과 SHA-256을 만들며 수식을 계산하지 않는다. `source_file`, `source_sha256`, `source_sheet`, `source_row`는 예약 출력명이다. 기존 출력, 입력과 같은 출력, 예약명과 충돌하는 열 매핑을 거부한다. 이 해시는 로컬 입력 식별자이며 문서 진위나 금액·수량 의미를 인증하지 않는다.
+
+### 6. tender·설계 정규화 CSV 대조
+
+```text
+python -X utf8 scripts/tender_review.py --tender-csv <정규화_tender_CSV> --design-csv <정규화_설계_CSV> --requirements-json <사용자_요구사항_JSON> --output-dir <존재하지_않는_출력_폴더>
+```
+
+두 CSV에는 `item_code`, `quantity`, `quantity_unit`, `amount`, `currency`와 네 provenance 필드가 필요하다. 유한 Decimal 값은 명시 단위·통화가 정확히 같을 때만 비교한다. 단위·통화가 없거나 다르면 `unverifiable_unit_or_currency`다. 요구사항의 `confirmed`는 사용자 입력 라벨이며 출처 인증 결과가 아니다.
+출력 폴더가 생겼다는 사실만으로 성공을 판단하지 말고, 완료된 `manifest.json`이 있으며 그 안의 각 출력 SHA-256이 실제 파일과 일치하는지 확인한다.
+
+### 7. GRASS·ESRI ASCII raster 후처리
+
+```text
+python -X utf8 scripts/grass_ascii_postprocess.py --dem <DEM_ASCII> --basin <BASIN_ASCII> --flow-length <FLOW_ASCII> --accumulation <ACCUMULATION_ASCII> --output <존재하지_않는_JSON>
+```
+
+격자 구조·동일 범위·NoData를 엄격히 확인하고 DEM 유효 mask를 결과에 다시 적용한다. CRS와 수평단위가 입력에서 검증되지 않으므로 면적과 설계 최장유로연장은 확정값으로 승격하지 않는다. 강우량·홍수량을 만들거나 GRASS 실행 자체를 대신하지 않는다.
+
 ## 이용 조건
 
 권리와 배포 조건이 확인되지 않아 이 초안은 오픈소스 라이선스를 부여하지 않는다. 재사용·배포·수정 권한은 별도 확인이 필요하다.
