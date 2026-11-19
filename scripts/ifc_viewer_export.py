@@ -14,6 +14,8 @@ from typing import Any
 import ifcopenshell
 import ifcopenshell.geom
 
+from scripts import construction_sequence
+
 MAX_OUTPUT_BYTES = 50_000_000  # User-specified decimal-byte mobile delivery threshold.
 
 
@@ -118,6 +120,18 @@ def extract_view_data(snapshot: bytes) -> dict[str, Any]:
     }
 
 
+def _filter_for_schedule(data: dict[str, Any], active_guids: set[str]) -> None:
+    """Keep only explicitly active schedule records; never infer a phase."""
+    meshes = [mesh for mesh in data["meshes"] if mesh["guid"] in active_guids]
+    if not meshes:
+        raise ValueError("as_of has no active represented IFC GlobalId; no viewer output was published")
+    xs = [mesh["vertices"][index] for mesh in meshes for index in range(0, len(mesh["vertices"]), 3)]
+    ys = [mesh["vertices"][index] for mesh in meshes for index in range(1, len(mesh["vertices"]), 3)]
+    zs = [mesh["vertices"][index] for mesh in meshes for index in range(2, len(mesh["vertices"]), 3)]
+    data["meshes"] = meshes
+    data["bounds"] = {"min": [min(xs), min(ys), min(zs)], "max": [max(xs), max(ys), max(zs)]}
+
+
 def _html_document(data: dict[str, Any]) -> str:
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     title = html.escape("Local IFC mesh viewer — visualization only")
@@ -142,7 +156,7 @@ canvas.onpointerdown=e=>{{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.
 </script></main></body></html>'''
 
 
-def export_viewer(source_ifc: Path, output_html: Path, *, max_output_bytes: int = MAX_OUTPUT_BYTES) -> dict[str, Any]:
+def export_viewer(source_ifc: Path, output_html: Path, *, schedule_path: Path | None = None, as_of: str | None = None, max_output_bytes: int = MAX_OUTPUT_BYTES) -> dict[str, Any]:
     if isinstance(max_output_bytes, bool) or not isinstance(max_output_bytes, int) or max_output_bytes <= 0:
         raise ValueError("max_output_bytes must be a positive integer")
     source_ifc = source_ifc.resolve()
@@ -153,6 +167,28 @@ def export_viewer(source_ifc: Path, output_html: Path, *, max_output_bytes: int 
         raise FileExistsError("refusing to overwrite existing HTML output")
     snapshot = source_ifc.read_bytes()
     data = extract_view_data(snapshot)
+    if schedule_path is not None:
+        if as_of is None:
+            raise ValueError("as_of is required when schedule_path is supplied")
+        schedule = construction_sequence.read_sidecar(schedule_path, available_guids=[mesh["guid"] for mesh in data["meshes"]])
+        active = construction_sequence.active_guids(schedule, as_of)
+        all_dates = [item for row in schedule["sequences"] for item in (row["start_date"], row["end_date"])]
+        data["schedule"] = {
+            "schema": schedule["schema"],
+            "source_sha256": schedule["source_sha256"],
+            "coordinate_reference": schedule["coordinate_reference"],
+            "sequences": schedule["sequences"],
+            "initial_date": as_of,
+            "min_date": min(all_dates),
+            "max_date": max(all_dates),
+        }
+        data["initial_active_guids"] = active
+        _filter_for_schedule(data, set(active))
+    elif as_of is not None:
+        raise ValueError("as_of requires schedule_path")
+    else:
+        data["schedule"] = None
+        data["initial_active_guids"] = []
     document = _html_document(data)
     encoded = document.encode("utf-8")
     if len(encoded) > max_output_bytes:
@@ -167,15 +203,17 @@ def export_viewer(source_ifc: Path, output_html: Path, *, max_output_bytes: int 
         os.link(staged_path, output_html)
     finally:
         staged_path.unlink(missing_ok=True)
-    return {"output": output_html.name, "output_bytes": len(encoded), "source_sha256": data["source_sha256"], "mesh_count": len(data["meshes"]), "unit_count": len(data["units"])}
+    return {"output": output_html.name, "output_bytes": len(encoded), "source_sha256": data["source_sha256"], "mesh_count": len(data["meshes"]), "unit_count": len(data["units"]), "schedule_source_sha256": data["schedule"]["source_sha256"] if data["schedule"] else None, "initial_active_guid_count": len(data["initial_active_guids"])}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path, help="local IFC input; read only")
     parser.add_argument("--output", required=True, type=Path, help="new local HTML output")
+    parser.add_argument("--schedule", type=Path, help="validated local construction-sequence sidecar")
+    parser.add_argument("--as-of", help="ISO date for active-window filtering; requires --schedule")
     args = parser.parse_args()
-    print(json.dumps(export_viewer(args.input, args.output), ensure_ascii=False, sort_keys=True))
+    print(json.dumps(export_viewer(args.input, args.output, schedule_path=args.schedule, as_of=args.as_of), ensure_ascii=False, sort_keys=True))
     return 0
 
 
