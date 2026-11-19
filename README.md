@@ -175,6 +175,22 @@ python -X utf8 scripts/project_price_master.py --source-detail <source-detail_CS
 
 승인 출력의 `verified=true`는 이 로컬 계산 투입을 사람이 승인했다는 메타데이터다. 공식 원문의 진위·현행성·계약 적용 가능성을 인증하지 않는다. 투영기는 규격·적용조건·구성비와 원문 provenance를 `source-detail-sidecar.csv`에 보존하고, 승인 JSON bytes 사본을 `approval-snapshot.json`에 해시로 연결한다. 이 승인 snapshot과 실제 source-detail·후보·master는 로컬 검토자료이며 저장소에 게시하지 않는다.
 
+### 11. 로컬 IFC에 미승인 DEEP 속성 연결
+
+```text
+python -X utf8 -m scripts.deep_ifc_adapter --input-ifc <로컬_IFC> --records-json <로컬_레코드_JSON> --records-source-id <경로가_아닌_안전한_식별자> --element-id <명시_IFC_GlobalId> --output <존재하지_않는_출력_IFC> --manifest <존재하지_않는_JSON>
+```
+
+actual-input 모드는 레코드 파일 bytes를 한 번만 고정하고 동일 bytes의 SHA-256과 길이를 manifest에 연결한다. direct API도 provenance가 결속된 `FrozenRecords`만 받으며, 레코드 원문이나 절대경로는 manifest에 자동 기록하지 않는다. 사용자정의 Pset은 공식 IFC 표준이나 발주자 승인 속성으로 승격하지 않는다. 현재 합성시험은 명시 GUID, 재귀 `IfcLocalPlacement`, 문자열 속성과 공란 U의 왕복만 확인했다. 실제 기관 IFC, 다른 배치 유형, 형상·공간구조·CRS·설비관계 전체 보존과 기관 승인 적합성은 U(미확인)다.
+
+### 12. 명시 GUID 기반 IFC 모바일 분할
+
+```text
+python -X utf8 -m scripts.ifc_mobile_split split --input <로컬_IFC> --output <존재하지_않는_출력_IFC> --manifest <존재하지_않는_JSON> --space-id <IfcSpace_GlobalId> --element-id <요소_GlobalId>
+```
+
+`--space-id`와 `--element-id`는 필요한 GUID마다 반복한다. 출력은 사용자가 정한 십진 byte 기준 `50,000,000 bytes` 이하여야 하며, 보존할 수 없는 관계가 있으면 분할을 중단한다. 실제 대형 IFC의 성능·호환성과 모바일 뷰어에서의 열림·표시 결과는 U(미확인)다.
+
 ## 이용 조건
 
 권리와 배포 조건이 확인되지 않아 이 초안은 오픈소스 라이선스를 부여하지 않는다. 재사용·배포·수정 권한은 별도 확인이 필요하다.
