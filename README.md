@@ -130,6 +130,20 @@ python -X utf8 scripts/grass_ascii_postprocess.py --dem <DEM_ASCII> --basin <BAS
 
 격자 구조·동일 범위·NoData를 엄격히 확인하고 DEM 유효 mask를 결과에 다시 적용한다. CRS와 수평단위가 입력에서 검증되지 않으므로 면적과 설계 최장유로연장은 확정값으로 승격하지 않는다. 강우량·홍수량을 만들거나 GRASS 실행 자체를 대신하지 않는다.
 
+### 8. 합성 IFC 유지관리 속성 연결 시연
+
+```text
+python -X utf8 scripts/maintenance_ifc.py --synthetic-input <존재하지_않는_합성_IFC> --output <존재하지_않는_출력_IFC> --inspection-date <YYYY-MM-DD> --manifest <존재하지_않는_JSON>
+```
+
+입력은 이 명령이 새로 만드는 합성 펌프 IFC만 사용한다. custom property set은 `CUSTOM_UNAPPROVED_NOT_IFC_STANDARD_OR_EMPLOYER_APPROVED`로 표시되며 상태등급은 빈 값만 허용한다. `SourceDocumentSHA256`은 기존 확인기록 연결키일 뿐 실행 시 공식 원문을 인증한 값이 아니다. 이 시연은 실제 시설 점검, 상태등급 판정, 발주자 승인 정보요구사항 구현 완료 증거가 아니다.
+
+### 9. 계약 제한형 나라장터 입찰 API 클라이언트
+
+`scripts/safe_bid_api.py`는 라이브러리 모듈이다. 호출자가 별도로 검증·보관한 공개 API 계약 JSON을 `Contract`에 명시하고, API 키는 `SafeBidClient.fetch(..., service_key=...)`의 메모리 인수로만 전달한다. endpoint·필드 allowlist, 7일 범위, 로컬 요청 간격, redirect 거부, 응답 JSON 형태·SHA-256 cache를 검사하며 키·요청 URL·요청값은 저장하지 않는다.
+
+현재 시험은 합성 계약과 mocked HTTP 응답만 사용했고 실제 인증 API를 호출하지 않았다. 따라서 `api_success_verified=false`, `api_result_status=unverified_raw_response`가 정상 경계이며 실제 서비스 성공 여부는 U(미확인)다. 공식 원문 계약 파일, API 키, 응답 cache는 저장소에 넣지 않는다.
+
 ## 이용 조건
 
 권리와 배포 조건이 확인되지 않아 이 초안은 오픈소스 라이선스를 부여하지 않는다. 재사용·배포·수정 권한은 별도 확인이 필요하다.
