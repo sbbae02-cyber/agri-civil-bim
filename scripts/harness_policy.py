@@ -16,6 +16,7 @@ def git_paths(root:Path)->tuple[list[str],str]:
     if result.returncode:raise RuntimeError('git index unavailable')
     return [p.decode('utf8') for p in result.stdout.split(b'\0') if p],'project'
 def check(root:Path,plan:dict)->dict:
+    root=Path(root).resolve()
     errors=[]; warnings=[]; tracked,state=git_paths(root)
     if state=='parent_repository_not_project':errors.append('Project must have an isolated Git repository')
     if state=='not_initialized':warnings.append('Git not initialized; commit gate will require project repository')
