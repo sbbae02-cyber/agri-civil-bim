@@ -17,6 +17,7 @@ import ifcopenshell.geom
 from scripts import construction_sequence
 
 MAX_OUTPUT_BYTES = 50_000_000  # User-specified decimal-byte mobile delivery threshold.
+PROJECT_STATUS_SCHEMA = "agri-civil-bim/project-status/v1"
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -33,6 +34,34 @@ def _finite(value: object, label: str) -> float:
     if not math.isfinite(numeric):
         raise ValueError(f"{label} must be a finite number")
     return numeric
+
+
+def _project_status(path: Path) -> dict[str, Any]:
+    snapshot = path.read_bytes()
+    try:
+        status = json.loads(snapshot.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("project status must be UTF-8 JSON") from exc
+    if not isinstance(status, dict) or status.get("schema") != PROJECT_STATUS_SCHEMA:
+        raise ValueError(f"project status schema must be {PROJECT_STATUS_SCHEMA}")
+    for key in ("project_name", "data_classification", "source_checked_at", "source_reference", "model_status"):
+        if not isinstance(status.get(key), str) or not status[key].strip():
+            raise ValueError(f"project status {key} must be a non-empty string")
+    if status["data_classification"] not in {"synthetic", "approved_public", "internal_local"}:
+        raise ValueError("project status data_classification is not allowed")
+    counts = status.get("counts")
+    if not isinstance(counts, dict):
+        raise ValueError("project status counts must be an object")
+    for key in ("waiting", "active", "review", "complete", "blocked"):
+        value = counts.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"project status counts.{key} must be a non-negative integer")
+    for key in ("current_focus", "attention"):
+        values = status.get(key)
+        if not isinstance(values, list) or any(not isinstance(value, str) or not value.strip() for value in values):
+            raise ValueError(f"project status {key} must be a list of non-empty strings")
+    status["source_sha256"] = sha256_bytes(snapshot)
+    return status
 
 
 def _unit_rows(model: ifcopenshell.file) -> list[dict[str, str]]:
@@ -138,15 +167,17 @@ def _html_document(data: dict[str, Any]) -> str:
     return f'''<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title><style>
-body{{margin:0;background:#101820;color:#edf3f7;font:14px system-ui,sans-serif}}main{{max-width:1000px;margin:auto;padding:18px}}canvas{{width:100%;height:520px;background:#182b3a;border:1px solid #426477;touch-action:none}}button,select{{padding:7px;margin:4px}}#meta,#status{{white-space:pre-wrap;background:#15232e;padding:10px;border-left:3px solid #68b7dc}}.notice{{color:#ffd38a}}
+:root{{--bg:#101820;--panel:#15232e;--line:#68b7dc;--text:#edf3f7;--warn:#ffd38a}}*{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif}}main{{max-width:1000px;margin:auto;padding:18px}}canvas{{width:100%;height:520px;background:#182b3a;border:1px solid #426477;touch-action:none}}button,select{{min-height:44px;padding:8px;margin:4px}}#meta,#status,#project-status{{white-space:pre-wrap;background:var(--panel);padding:12px;border-left:3px solid var(--line)}}.notice{{color:var(--warn)}}.cards{{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:10px 0}}.card{{background:#203847;padding:10px;border-radius:6px}}.card strong{{display:block;font-size:1.5rem}}ul{{margin:.4rem 0;padding-left:1.3rem}}@media(max-width:600px){{main{{padding:16px}}canvas{{height:360px}}.cards{{grid-template-columns:repeat(2,1fr)}}}}
 </style></head><body><main><h1>로컬 IFC 메시 뷰어</h1><p class="notice">시각화 전용입니다. IFC 계산·납품 검증·설계 검토를 수행하지 않으며 외부 통신을 사용하지 않습니다.</p>
+<section id="project-status" hidden aria-live="polite"></section>
 <label>요소 GUID <select id="element-select"></select></label><button id="rotate">회전 ↺</button><button id="zoom">확대 +</button>
 <canvas id="viewport" width="960" height="520" aria-label="IFC mesh viewport"></canvas><h2>선택</h2><div id="status"></div><h2>추적 정보</h2><div id="meta"></div>
 <script id="viewer-data" type="application/json">{payload}</script><script>
 (()=>{{'use strict';const data=JSON.parse(document.getElementById('viewer-data').textContent),canvas=document.getElementById('viewport'),ctx=canvas.getContext('2d');
 if(!ctx){{document.getElementById('status').textContent='Canvas 2D를 사용할 수 없습니다.';throw new Error('Canvas unavailable');}}
-const select=document.getElementById('element-select'),status=document.getElementById('status'),meta=document.getElementById('meta');let selected=0,yaw=.55,pitch=-.38,distance=1.8,drag=null;
+const select=document.getElementById('element-select'),status=document.getElementById('status'),meta=document.getElementById('meta'),projectPanel=document.getElementById('project-status');let selected=0,yaw=.55,pitch=-.38,distance=1.8,drag=null;
 data.meshes.forEach((m,i)=>{{const o=document.createElement('option');o.value=i;o.textContent=m.guid+' — '+(m.name||m.type);select.append(o);}});
+if(data.project_status){{const p=data.project_status,labels={{waiting:'대기',active:'진행',review:'검수대기',complete:'완료',blocked:'막힘'}};projectPanel.hidden=false;const h=document.createElement('h2');h.textContent=p.project_name+' 현재 진행상황';projectPanel.append(h);const note=document.createElement('p');note.textContent=p.model_status;projectPanel.append(note);const cards=document.createElement('div');cards.className='cards';Object.keys(labels).forEach(k=>{{const c=document.createElement('div');c.className='card';const n=document.createElement('strong');n.textContent=p.counts[k];c.append(n,document.createTextNode(labels[k]));cards.append(c);}});projectPanel.append(cards);[['현재 집중',p.current_focus],['확인 필요',p.attention]].forEach(row=>{{const hh=document.createElement('h3');hh.textContent=row[0];const ul=document.createElement('ul');row[1].forEach(v=>{{const li=document.createElement('li');li.textContent=v;ul.append(li);}});projectPanel.append(hh,ul);}});const src=document.createElement('small');src.textContent='상태 확인: '+p.source_checked_at+' / 근거: '+p.source_reference+' / 상태 JSON SHA-256: '+p.source_sha256;projectPanel.append(src);}}
 meta.textContent='원본 SHA-256: '+data.source_sha256+'\\nIFC 선언단위: '+data.units.map(u=>u.unit_type+': '+(u.prefix?u.prefix+' ':'')+u.name).join(', ')+'\\n메시 좌표 단위: '+data.mesh_coordinate_unit_status+'\\n좌표: '+data.coordinate_mode+'\\n메시: '+data.meshes.length;
 let b=data.bounds,center=[(b.min[0]+b.max[0])/2,(b.min[1]+b.max[1])/2,(b.min[2]+b.max[2])/2],span=Math.max(b.max[0]-b.min[0],b.max[1]-b.min[1],b.max[2]-b.min[2],.001);
 function project(v){{let x=v[0]-center[0],y=v[1]-center[1],z=v[2]-center[2],cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch),rx=x*cy-z*sy,rz=x*sy+z*cy,ry=y*cx-rz*sx,scale=Math.min(canvas.width,canvas.height)*.72/span/distance;return[canvas.width/2+rx*scale,canvas.height/2-ry*scale,rz];}}
@@ -156,7 +187,7 @@ canvas.onpointerdown=e=>{{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.
 </script></main></body></html>'''
 
 
-def export_viewer(source_ifc: Path, output_html: Path, *, schedule_path: Path | None = None, as_of: str | None = None, max_output_bytes: int = MAX_OUTPUT_BYTES) -> dict[str, Any]:
+def export_viewer(source_ifc: Path, output_html: Path, *, schedule_path: Path | None = None, as_of: str | None = None, project_status_path: Path | None = None, max_output_bytes: int = MAX_OUTPUT_BYTES) -> dict[str, Any]:
     if isinstance(max_output_bytes, bool) or not isinstance(max_output_bytes, int) or max_output_bytes <= 0:
         raise ValueError("max_output_bytes must be a positive integer")
     source_ifc = source_ifc.resolve()
@@ -189,6 +220,7 @@ def export_viewer(source_ifc: Path, output_html: Path, *, schedule_path: Path | 
     else:
         data["schedule"] = None
         data["initial_active_guids"] = []
+    data["project_status"] = _project_status(project_status_path.resolve()) if project_status_path is not None else None
     document = _html_document(data)
     encoded = document.encode("utf-8")
     if len(encoded) > max_output_bytes:
@@ -203,7 +235,7 @@ def export_viewer(source_ifc: Path, output_html: Path, *, schedule_path: Path | 
         os.link(staged_path, output_html)
     finally:
         staged_path.unlink(missing_ok=True)
-    return {"output": output_html.name, "output_bytes": len(encoded), "source_sha256": data["source_sha256"], "mesh_count": len(data["meshes"]), "unit_count": len(data["units"]), "schedule_source_sha256": data["schedule"]["source_sha256"] if data["schedule"] else None, "initial_active_guid_count": len(data["initial_active_guids"])}
+    return {"output": output_html.name, "output_bytes": len(encoded), "source_sha256": data["source_sha256"], "mesh_count": len(data["meshes"]), "unit_count": len(data["units"]), "schedule_source_sha256": data["schedule"]["source_sha256"] if data["schedule"] else None, "project_status_source_sha256": data["project_status"]["source_sha256"] if data["project_status"] else None, "initial_active_guid_count": len(data["initial_active_guids"])}
 
 
 def main() -> int:
@@ -212,8 +244,9 @@ def main() -> int:
     parser.add_argument("--output", required=True, type=Path, help="new local HTML output")
     parser.add_argument("--schedule", type=Path, help="validated local construction-sequence sidecar")
     parser.add_argument("--as-of", help="ISO date for active-window filtering; requires --schedule")
+    parser.add_argument("--project-status", type=Path, help="validated local project-status JSON sidecar")
     args = parser.parse_args()
-    print(json.dumps(export_viewer(args.input, args.output, schedule_path=args.schedule, as_of=args.as_of), ensure_ascii=False, sort_keys=True))
+    print(json.dumps(export_viewer(args.input, args.output, schedule_path=args.schedule, as_of=args.as_of, project_status_path=args.project_status), ensure_ascii=False, sort_keys=True))
     return 0
 
 

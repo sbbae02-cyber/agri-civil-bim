@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,6 +60,41 @@ class IfcViewerExportTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ifc_mobile_split.py"):
                 viewer.export_viewer(source, limited, max_output_bytes=1)
             self.assertFalse(limited.exists())
+
+    def test_project_status_sidecar_is_embedded_in_portable_html(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); source = self.make_ifc(root); output = root / "viewer.html"
+            status = root / "status.json"
+            status.write_text(json.dumps({
+                "schema": "agri-civil-bim/project-status/v1",
+                "project_name": "남산2지구",
+                "data_classification": "internal_local",
+                "source_checked_at": "2026-12-01T09:05:00+09:00",
+                "source_reference": "_handoff/INDEX.md",
+                "model_status": "작업본 — 납품 승인 미확인",
+                "counts": {"waiting": 5, "active": 2, "review": 1, "complete": 11, "blocked": 21},
+                "current_focus": ["재료집계 독립 검수"],
+                "attention": ["사용자 결정 대기 항목 있음"],
+            }, ensure_ascii=False), encoding="utf-8")
+            result = viewer.export_viewer(source, output, project_status_path=status)
+            content = output.read_text(encoding="utf-8"); data = embedded_data(content)
+        self.assertEqual(data["project_status"]["project_name"], "남산2지구")
+        self.assertEqual(data["project_status"]["counts"]["active"], 2)
+        self.assertEqual(len(data["project_status"]["source_sha256"]), 64)
+        self.assertEqual(result["project_status_source_sha256"], data["project_status"]["source_sha256"])
+        self.assertIn('id="project-status"', content)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for generated JavaScript syntax validation")
+    def test_generated_viewer_javascript_has_valid_syntax(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); source = self.make_ifc(root); output = root / "viewer.html"
+            viewer.export_viewer(source, output)
+            scripts = re.findall(r"<script(?: [^>]*)?>(.*?)</script>", output.read_text(encoding="utf-8"), re.S)
+            javascript = scripts[-1]
+            check_file = root / "viewer-runtime.js"
+            check_file.write_text(javascript, encoding="utf-8")
+            checked = subprocess.run(["node", "--check", str(check_file)], capture_output=True, text=True)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
 
     def test_geometry_engine_applies_product_profile_and_mapped_placements(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
